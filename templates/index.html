@@ -1,0 +1,134 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Personalized Study Plan (Hill Climbing)</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+  <style>
+    .toolbar { display:flex; gap:10px; margin:12px 0 16px; flex-wrap:wrap; }
+    .btn-secondary { background:#203289; }
+    table input { width: 100%; box-sizing: border-box; padding:8px; border-radius:8px; border:1px solid #2b3563; background:#0f1530; color:#e6ebff; }
+    .grid7 input { width:100%; max-width:100%; box-sizing:border-box; }
+    .help { opacity: .7; font-size: 0.92rem; margin-top: 4px; }
+    .danger { background:#7a1b1b; }
+    .grid7 { display:grid; grid-template-columns: repeat(7, 1fr); gap:10px; }
+    .card { border:1px solid #2b3563; background:#0f1530; border-radius:12px; padding:12px; margin-top:14px; width:100%; box-sizing:border-box; overflow:hidden; }
+</style>
+
+</head>
+<body>
+  <div class="container">
+    <h1>Personalized Study Plan <small>(Hill Climbing)</small></h1>
+    <p class="muted">Enter your subjects (with total hours for the week) and your daily available hours (Monday → Sunday). Breaks are fixed and time blocks are optimized.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <ul class="flash">
+          {% for category, message in messages %}
+            <li class="{{ category }}">{{ message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endwith %}
+
+    <form method="post" id="subjectForm">
+      <div class="toolbar">
+        <button type="button" class="btn btn-secondary" id="addRowBtn">Add Subject +</button>
+        <button type="button" class="btn danger" id="clearAllBtn">Clear All</button>
+        <button type="submit" class="btn">Generate Plan</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:34%">Subject Name</th>
+            <th style="width:16%">Total Hours Required (week)</th>
+            <th style="width:16%">Difficulty (1–5)</th>
+            <th style="width:16%">Deadline Day (1–7)</th>
+            <th style="width:18%">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+
+      <div class="card" id="dailyHoursCard">
+        <strong>Daily Available Hours (required)</strong>
+        <div class="grid7" style="margin-top:10px">
+          <div><label>Mon<br><input type="number" name="day_hours[]" min="0" step="1" placeholder="e.g., 6" required></label></div>
+          <div><label>Tue<br><input type="number" name="day_hours[]" min="0" step="1" placeholder="e.g., 4" required></label></div>
+          <div><label>Wed<br><input type="number" name="day_hours[]" min="0" step="1" placeholder="e.g., 7" required></label></div>
+          <div><label>Thu<br><input type="number" name="day_hours[]" min="0" step="1" placeholder="e.g., 5" required></label></div>
+          <div><label>Fri<br><input type="number" name="day_hours[]" min="0" step="1" placeholder="e.g., 5" required></label></div>
+          <div><label>Sat<br><input type="number" name="day_hours[]" min="0" step="1" placeholder="e.g., 4" required></label></div>
+          <div><label>Sun<br><input type="number" name="day_hours[]" min="0" step="1" placeholder="e.g., 3" required></label></div>
+        </div>
+        <p class="help">Example: Weekdays 6h, Weekend 4h. The optimizer will respect these caps while meeting subject hours and maximizing day-wise variety.</p>
+      </div>
+
+      <p class="help">
+        Difficulty 1–5 (harder subjects get morning preference). Deadline Day means “finish by Day X” within the 7-day window.
+      </p>
+    </form>
+  </div>
+
+  <script>
+    const rowsEl = document.getElementById('rows');
+    const addBtn = document.getElementById('addRowBtn');
+    const clearBtn = document.getElementById('clearAllBtn');
+    const form = document.getElementById('subjectForm');
+
+    function makeRow() {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><input type="text" name="name[]" placeholder="e.g., DSA" required /></td>
+        <td><input type="number" name="hours[]" placeholder="e.g., 10" min="1" step="1" required /></td>
+        <td><input type="number" name="difficulty[]" placeholder="1–5" min="1" max="5" step="1" required /></td>
+        <td><input type="number" name="deadline[]" placeholder="1–7" min="1" max="7" step="1" required /></td>
+        <td>
+          <button type="button" class="btn btn-secondary" onclick="duplicateRow(this)">Duplicate</button>
+          <button type="button" class="btn danger" onclick="removeRow(this)">Remove</button>
+        </td>
+      `;
+      return tr;
+    }
+
+    function addRow(){ rowsEl.appendChild(makeRow()); }
+    function removeRow(btn){ const tr = btn.closest('tr'); if(tr) tr.remove(); ensureAtLeastOneRow(); }
+    function duplicateRow(btn){ const tr = btn.closest('tr'); if(!tr) return; rowsEl.appendChild(tr.cloneNode(true)); }
+    function ensureAtLeastOneRow(){ if(!rowsEl.children.length) addRow(); }
+
+    addBtn.addEventListener('click', addRow);
+    clearBtn.addEventListener('click', () => { rowsEl.innerHTML = ''; ensureAtLeastOneRow(); });
+    ensureAtLeastOneRow();
+
+    form.addEventListener('submit', (e) => {
+      const names = [...form.querySelectorAll('input[name="name[]"]')].map(i => i.value.trim());
+      const hours = [...form.querySelectorAll('input[name="hours[]"]')].map(i => i.value.trim());
+      const diffs = [...form.querySelectorAll('input[name="difficulty[]"]')].map(i => i.value.trim());
+      const dls   = [...form.querySelectorAll('input[name="deadline[]"]')].map(i => i.value.trim());
+
+      // remove empty-name rows
+      for (let i = names.length - 1; i >= 0; i--) {
+        if (!names[i]) {
+          rowsEl.children[i]?.remove();
+          names.splice(i,1); hours.splice(i,1); diffs.splice(i,1); dls.splice(i,1);
+        }
+      }
+      if (names.length === 0) { e.preventDefault(); alert('Please add at least one subject.'); return; }
+
+      for (let i = 0; i < names.length; i++) {
+        const h = parseInt(hours[i],10), d = parseInt(diffs[i],10), dl = parseInt(dls[i],10);
+        if (!Number.isInteger(h) || h < 1)  { e.preventDefault(); alert('Total Hours Required must be ≥ 1'); return; }
+        if (!Number.isInteger(d) || d<1 || d>5) { e.preventDefault(); alert('Difficulty must be 1–5'); return; }
+        if (!Number.isInteger(dl) || dl<1 || dl>7) { e.preventDefault(); alert('Deadline must be 1–7'); return; }
+      }
+
+      const dh = [...form.querySelectorAll('input[name="day_hours[]"]')].map(i => i.value.trim());
+      if (dh.length !== 7 || dh.some(v => v === "")) { e.preventDefault(); alert('Please fill daily hours for all 7 days.'); return; }
+      for (const v of dh) { const num = parseInt(v,10); if (!Number.isInteger(num) || num < 0) { e.preventDefault(); alert('Daily hours must be ≥ 0'); return; } }
+    });
+  </script>
+</body>
+</html>
+

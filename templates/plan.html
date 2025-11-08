@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Your Study Plan (Time Slots)</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .break { opacity:.8; font-style: italic; }
+    .slotcell ul { margin: 6px 0; padding-left: 18px; }
+    .slotcell .empty { opacity: .4; }
+    .badge { font-size: 12px; padding: 2px 8px; border:1px solid #2b3563; border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Your 7-Day Study Plan (Time Slots)</h1>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Day \ Time</th>
+          {% for sl in result.meta.slots %}
+            <th>
+              {{ sl.label }}
+              {% if sl.is_break %}
+                <div class="badge">Break</div>
+              {% endif %}
+            </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for d_idx in range(0, result.meta.day_names|length) %}
+          {% set day_number = d_idx + 1 %}
+          {% set day_name = result.meta.day_names[d_idx] %}
+          <tr>
+            <td><b>{{ day_name }}</b></td>
+            {% for sl in result.meta.slots %}
+              {% if sl.is_break %}
+                <td class="slotcell break">— {{ sl.break_name or 'Break' }} —</td>
+              {% else %}
+                {% set bucket = result.plan[day_number][sl.idx] %}
+                {% set cnt = bucket|length %}
+                <td class="slotcell">
+                  {% if cnt > 0 %}
+                    <ul><li>{{ bucket[0] }}</li></ul>
+                  {% else %}
+                    <span class="empty">–</span>
+                  {% endif %}
+                </td>
+              {% endif %}
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <a class="btn" href="{{ url_for('index') }}">Back</a>
+  </div>
+</body>
+</html>
+
